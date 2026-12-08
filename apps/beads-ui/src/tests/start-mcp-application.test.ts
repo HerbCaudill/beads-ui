@@ -32,4 +32,34 @@ describe("startMcpApplication", () => {
     })
     expect(connect).toHaveBeenCalledWith(expect.any(Object))
   })
+
+  it("still connects when the workspace is unusable, and reports the problem from each tool", async () => {
+    const connect = vi.fn(async () => undefined)
+    let serverOptions: CreateBeadsMcpServerOptions | undefined
+    const createServer = vi.fn((options: CreateBeadsMcpServerOptions) => {
+      serverOptions = options
+      return { connect }
+    })
+
+    await startMcpApplication("/workspace", {
+      createServer,
+      getIssue: vi.fn(),
+      getIssuePrefix: vi.fn(),
+      listIssues: vi.fn(),
+      readViewHtml: async () => "<html>Beads</html>",
+      transport: { start: vi.fn(), send: vi.fn(), close: vi.fn() },
+      validateWorkspace: async () => {
+        throw new Error("No .beads directory found in /workspace")
+      },
+    })
+
+    expect(connect).toHaveBeenCalledOnce()
+    expect(serverOptions).toMatchObject({ viewHtml: "<html>Beads</html>", workspace: "/workspace" })
+    await expect(serverOptions?.listIssues()).rejects.toThrow(
+      "No .beads directory found in /workspace",
+    )
+    await expect(serverOptions?.getIssue("bd-1")).rejects.toThrow(
+      "No .beads directory found in /workspace",
+    )
+  })
 })
